@@ -13,6 +13,10 @@ except ImportError:
     PYGMENTS = False
 
 
+def _stream_available(stream):
+    return stream is not None and not getattr(stream, 'closed', False)
+
+
 if os.environ.get("NO_COLOR", ""):  # https://no-color.org
     def add_hook(debug=False, **kwargs):
         pass
@@ -31,7 +35,12 @@ elif PYGMENTS:
         except ImportError:
             # Probably Windows, which doesn't have great curses support
             return 16
-        curses.setupterm()
+        if not _stream_available(sys.stdout):
+            return 16
+        try:
+            curses.setupterm()
+        except curses.error:
+            return 16
         return curses.tigetnum('colors')
 
     def _determine_formatter(style="default", colors=None, debug=False):
@@ -73,6 +82,8 @@ elif PYGMENTS:
             return translate_stream(sys.stderr)
 
     def add_hook(always=False, style='default', colors=None, debug=False):
+        if not _stream_available(sys.stderr):
+            return
         isatty = getattr(sys.stderr, 'isatty', lambda: False)
         if always or isatty():
             colorizer = Colorizer(style, colors, debug)
@@ -80,7 +91,7 @@ elif PYGMENTS:
 
 else:
     def add_hook(debug=False, **kwargs):
-        if debug:
+        if debug and _stream_available(sys.stderr):
             sys.stderr.write(
                 "Failed to add coloring hook; pygments not available\n"
             )
